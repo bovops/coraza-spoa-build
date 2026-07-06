@@ -1,0 +1,11 @@
+---
+coraza_spoa_version: "0.7.2"
+coraza_spoa_build_revision: "1"
+coraza_spoa_release_repository: YOUR_ORG/coraza-spoa-build
+
+coraza_spoa_binary_url: >-
+  https://github.com/{{ coraza_spoa_release_repository }}/releases/download/coraza-spoa-v{{ coraza_spoa_version }}-build.{{ coraza_spoa_build_revision }}/coraza-spoa_{{ coraza_spoa_version }}_linux_amd64
+
+# Copy the amd64 value from the release checksums.txt file.
+coraza_spoa_binary_sha256: REPLACE_WITH_RELEASE_SHA256
+

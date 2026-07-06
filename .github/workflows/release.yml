@@ -1,0 +1,91 @@
+---
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_revision:
+        description: Internal build revision appended to the upstream version
+        required: true
+        default: "1"
+        type: string
+      prerelease:
+        description: Publish as a GitHub pre-release
+        required: true
+        default: false
+        type: boolean
+      create_attestation:
+        description: Create GitHub provenance attestation
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out packaging repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@6804d313191b81cfc5feb5065848250370954232 # v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4
+
+      - name: Install Syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          syft-version: v1.44.0
+
+      - name: Build release assets
+        env:
+          BUILD_REVISION: "${{ inputs.build_revision }}"
+          REQUIRE_SBOM: "1"
+          SYFT_BIN: "${{ steps.syft.outputs.cmd }}"
+        run: make release-assets
+
+      - name: Create provenance attestation
+        if: inputs.create_attestation
+        uses: actions/attest@a1948c3f048ba23858d222213b7c278aabede763 # v4
+        with:
+          subject-checksums: dist/checksums.txt
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          BUILD_REVISION: "${{ inputs.build_revision }}"
+          PRERELEASE: "${{ inputs.prerelease }}"
+        run: |
+          set -eu
+          set -a
+          . ./upstream.env
+          set +a
+
+          release_tag="coraza-spoa-${UPSTREAM_VERSION}-build.${BUILD_REVISION}"
+
+          if gh release view "$release_tag" >/dev/null 2>&1; then
+            echo "Release already exists: $release_tag" >&2
+            exit 1
+          fi
+
+          prerelease_flag=""
+          if [ "$PRERELEASE" = "true" ]; then
+            prerelease_flag="--prerelease"
+          fi
+
+          gh release create "$release_tag" \
+            dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Coraza SPOA ${UPSTREAM_VERSION} build ${BUILD_REVISION}" \
+            --notes-file dist/RELEASE_NOTES.md \
+            $prerelease_flag
